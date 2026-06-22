@@ -1,42 +1,40 @@
-import { useEffect, useState, useRef } from 'react';
 import {
-  View, Text, FlatList, TouchableOpacity,
-  StyleSheet, Animated, ActivityIndicator
+  StyleSheet, Text, View, FlatList,
+  TouchableOpacity, Animated, ActivityIndicator
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useRef, useState, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export type MenuItem = {
+export type CoffeeItem = {
   id: number;
   title: string;
   description: string;
-  image: string;
-  ingredients: string[];
   price: number;
+  ingredients: string[];
 };
 
-export let cart: MenuItem[] = [];
+export const cart: CoffeeItem[] = [];
 
-export function addToCart(item: MenuItem): 'added' | 'exists' {
-  if (cart.find(c => c.id === item.id)) return 'exists';
-  cart.push(item);
-  return 'added';
-}
-
-export function removeFromCart(id: number) {
-  cart = cart.filter(c => c.id !== id);
-}
-
-export default function MenuScreen() {
+export default function Index() {
   const router = useRouter();
-  const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+  const [menuItems, setMenuItems] = useState<CoffeeItem[]>([]);
+  const [favorites, setFavorites] = useState<CoffeeItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [toast, setToast] = useState('');
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastVisible, setToastVisible] = useState(false);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
-  useEffect(() => {
-    fetchMenu();
-  }, []);
+  const showToast = (message: string) => {
+    setToastMessage(message);
+    setToastVisible(true);
+    Animated.sequence([
+      Animated.timing(fadeAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
+      Animated.delay(1500),
+      Animated.timing(fadeAnim, { toValue: 0, duration: 300, useNativeDriver: true }),
+    ]).start(() => setToastVisible(false));
+  };
 
   async function fetchMenu() {
     try {
@@ -49,7 +47,6 @@ export default function MenuScreen() {
       if (!hotRes.ok || !icedRes.ok) throw new Error('Server error');
       const hotData = await hotRes.json();
       const icedData = await icedRes.json();
-
       const combined = [...hotData, ...icedData].map((item: any, index: number) => ({
         ...item,
         id: index + 1,
@@ -63,47 +60,110 @@ export default function MenuScreen() {
     }
   }
 
-  function showToast(msg: string) {
-    setToast(msg);
-    Animated.sequence([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
-      Animated.delay(1500),
-      Animated.timing(fadeAnim, { toValue: 0, duration: 300, useNativeDriver: true }),
-    ]).start();
-  }
+  const loadFavorites = async () => {
+    try {
+      const stored = await AsyncStorage.getItem('favorites');
+      if (stored) setFavorites(JSON.parse(stored));
+    } catch (e) {}
+  };
 
-  function handleAddToCart(item: MenuItem) {
-    const result = addToCart(item);
-    showToast(result === 'added'
-      ? `✓ ${item.title} added to cart!`
-      : `${item.title} is already in cart`);
-  }
+  const saveFavorites = async (items: CoffeeItem[]) => {
+    try {
+      await AsyncStorage.setItem('favorites', JSON.stringify(items));
+    } catch (e) {}
+  };
 
-  function handleViewItem(item: MenuItem) {
-    showToast(`Viewing ${item.title}...`);
-    console.log('Viewing item:', item.title);
+  const toggleFavorite = (item: CoffeeItem) => {
+    const exists = favorites.find((f) => f.id === item.id);
+    let updated: CoffeeItem[];
+    if (exists) {
+      updated = favorites.filter((f) => f.id !== item.id);
+      showToast(`${item.title} removed from favorites`);
+    } else {
+      updated = [...favorites, item];
+      showToast(`${item.title} added to favorites!`);
+    }
+    setFavorites(updated);
+    saveFavorites(updated);
+  };
+
+  const handleAddToCart = (item: CoffeeItem) => {
+    const exists = cart.find((c) => c.id === item.id);
+    if (!exists) {
+      cart.push(item);
+      showToast(`${item.title} added to cart!`);
+    } else {
+      showToast(`${item.title} is already in cart`);
+    }
+  };
+
+  const navigateToDetail = (item: CoffeeItem) => {
     router.push({
       pathname: '/detail',
-      params: { id: String(item.id), title: item.title,
-        description: item.description, price: String(item.price),
-        ingredients: item.ingredients.join(',') },
+      params: {
+        id: item.id,
+        title: item.title,
+        ingredients: item.ingredients?.join(',') ?? '',
+        price: item.price,
+        description: item.description,
+      },
     });
-  }
+  };
+
+  useEffect(() => {
+    fetchMenu();
+    loadFavorites();
+  }, []);
+
+  const renderCoffeeItem = (item: CoffeeItem) => {
+    const isFav = !!favorites.find((f) => f.id === item.id);
+    return (
+      <TouchableOpacity
+        key={item.id}
+        style={styles.card}
+        onPress={() => navigateToDetail(item)}>
+        <View style={styles.cardLeft}>
+          <Text style={styles.category}>{item.ingredients?.[0]?.toUpperCase()}</Text>
+          <Text style={styles.itemName}>{item.title}</Text>
+          <Text style={styles.price}>₱{item.price}</Text>
+          <View style={styles.buttonRow}>
+            <TouchableOpacity
+              style={styles.viewButton}
+              onPress={() => {
+                showToast(`Viewing ${item.title}...`);
+                setTimeout(() => navigateToDetail(item), 500);
+              }}>
+              <Text style={styles.viewButtonText}>View Item</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.cartButton}
+              onPress={() => handleAddToCart(item)}>
+              <Text style={styles.cartButtonText}>+ Cart</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+        <TouchableOpacity onPress={() => toggleFavorite(item)} style={styles.starButton}>
+          <Text style={styles.star}>{isFav ? '★' : '☆'}</Text>
+        </TouchableOpacity>
+      </TouchableOpacity>
+    );
+  };
 
   if (loading) {
     return (
-      <View style={styles.center}>
+      <View style={styles.centered}>
         <ActivityIndicator size="large" color="#3b1a08" />
-        <Text style={styles.loadingText}>Loading menu...</Text>
+        <Text style={styles.loadingText}>Loading coffee menu...</Text>
       </View>
     );
   }
 
   if (error) {
     return (
-      <View style={styles.center}>
+      <View style={styles.centered}>
+        <Text style={styles.errorIcon}>☕</Text>
         <Text style={styles.errorText}>{error}</Text>
-        <TouchableOpacity style={styles.retryBtn} onPress={fetchMenu}>
+        <TouchableOpacity style={styles.retryButton} onPress={fetchMenu}>
           <Text style={styles.retryText}>Retry</Text>
         </TouchableOpacity>
       </View>
@@ -114,46 +174,78 @@ export default function MenuScreen() {
     <View style={styles.container}>
       <FlatList
         data={menuItems}
-        keyExtractor={item => String(item.id)}
-        renderItem={({ item }) => (
-          <View style={styles.card}>
-            <Text style={styles.name}>{item.title}</Text>
-            <Text style={styles.price}>₱{item.price.toFixed(2)}</Text>
-            <Text style={styles.desc} numberOfLines={2}>{item.description}</Text>
-            <View style={styles.btnRow}>
-              <TouchableOpacity style={styles.viewBtn} onPress={() => handleViewItem(item)}>
-                <Text style={styles.viewBtnText}>View Item</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.addBtn} onPress={() => handleAddToCart(item)}>
-                <Text style={styles.addBtnText}>+ Add to Cart</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
+        keyExtractor={(item) => item.id.toString()}
+        ListHeaderComponent={
+          <>
+            {favorites.length > 0 && (
+              <View>
+                <Text style={styles.sectionTitle}>⭐ Favorites</Text>
+                {favorites.map((item) => renderCoffeeItem(item))}
+                <Text style={styles.sectionTitle}>☕ Coffee Menu</Text>
+              </View>
+            )}
+            {favorites.length === 0 && (
+              <Text style={styles.sectionTitle}>☕ Coffee Menu</Text>
+            )}
+          </>
+        }
+        renderItem={({ item }) => renderCoffeeItem(item)}
+        contentContainerStyle={styles.list}
       />
-      <Animated.View style={[styles.toast, { opacity: fadeAnim }]}>
-        <Text style={styles.toastText}>{toast}</Text>
-      </Animated.View>
+      {toastVisible && (
+        <Animated.View style={[styles.toast, { opacity: fadeAnim }]}>
+          <Text style={styles.toastText}>✓ {toastMessage}</Text>
+        </Animated.View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fdf6f0' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fdf6f0' },
-  loadingText: { marginTop: 12, color: '#3b1a08', fontSize: 15 },
-  errorText: { color: '#c0392b', fontSize: 15, textAlign: 'center', marginHorizontal: 24 },
-  retryBtn: { marginTop: 16, backgroundColor: '#3b1a08', paddingHorizontal: 24, paddingVertical: 10, borderRadius: 8 },
-  retryText: { color: '#fff', fontWeight: '600' },
-  card: { backgroundColor: '#fff', margin: 10, borderRadius: 10, padding: 14, elevation: 2 },
-  name: { fontSize: 16, fontWeight: '700', color: '#3b1a08' },
-  price: { color: '#c0392b', fontWeight: '600', marginVertical: 4 },
-  desc: { color: '#666', fontSize: 13, marginBottom: 10 },
-  btnRow: { flexDirection: 'row', gap: 8 },
-  viewBtn: { flex: 1, backgroundColor: '#fdf6f0', borderWidth: 1, borderColor: '#3b1a08', borderRadius: 6, padding: 8, alignItems: 'center' },
-  viewBtnText: { color: '#3b1a08', fontWeight: '600', fontSize: 13 },
-  addBtn: { flex: 1, backgroundColor: '#3b1a08', borderRadius: 6, padding: 8, alignItems: 'center' },
-  addBtnText: { color: '#fff', fontWeight: '600', fontSize: 13 },
-  toast: { position: 'absolute', bottom: 30, alignSelf: 'center', backgroundColor: '#3b1a08', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 20 },
-  toastText: { color: '#fff', fontSize: 14 },
+  centered: {
+    flex: 1, justifyContent: 'center',
+    alignItems: 'center', backgroundColor: '#fdf6f0', padding: 24,
+  },
+  loadingText: { marginTop: 12, fontSize: 15, color: '#3b1a08' },
+  errorIcon: { fontSize: 48, marginBottom: 12 },
+  errorText: { fontSize: 15, color: '#c0392b', textAlign: 'center', marginBottom: 20 },
+  retryButton: {
+    backgroundColor: '#3b1a08', paddingVertical: 10,
+    paddingHorizontal: 24, borderRadius: 8,
+  },
+  retryText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  sectionTitle: {
+    fontSize: 16, fontWeight: 'bold', color: '#3b1a08',
+    backgroundColor: '#f0e0d0', paddingHorizontal: 16, paddingVertical: 10,
+  },
+  list: { paddingBottom: 20 },
+  card: {
+    flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', padding: 16,
+    borderBottomWidth: 1, borderBottomColor: '#e0c9b0',
+  },
+  cardLeft: { flex: 1 },
+  category: { fontSize: 11, color: '#a0785a', letterSpacing: 1 },
+  itemName: { fontSize: 18, fontWeight: '600', color: '#3b1a08', marginTop: 2 },
+  price: { fontSize: 14, color: '#c0392b', marginTop: 4, marginBottom: 10 },
+  buttonRow: { flexDirection: 'row', gap: 10 },
+  viewButton: {
+    backgroundColor: '#3b1a08', paddingVertical: 8,
+    paddingHorizontal: 16, borderRadius: 6,
+  },
+  viewButtonText: { color: '#fff', fontSize: 13, fontWeight: '500' },
+  cartButton: {
+    backgroundColor: '#c0392b', paddingVertical: 8,
+    paddingHorizontal: 16, borderRadius: 6,
+  },
+  cartButtonText: { color: '#fff', fontSize: 13, fontWeight: '500' },
+  starButton: { padding: 8 },
+  star: { fontSize: 28, color: '#f0a500' },
+  toast: {
+    position: 'absolute', bottom: 30, alignSelf: 'center',
+    backgroundColor: '#3b1a08', paddingVertical: 10,
+    paddingHorizontal: 20, borderRadius: 20,
+  },
+  toastText: { color: '#fff', fontSize: 14, fontWeight: '500' },
 });

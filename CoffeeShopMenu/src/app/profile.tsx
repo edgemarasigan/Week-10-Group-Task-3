@@ -1,87 +1,80 @@
-import { useState } from 'react';
-import {
-  View, Text, TextInput, TouchableOpacity,
-  StyleSheet, Animated
-} from 'react-native';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef } from 'react';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import { useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const NAME_KEY = 'profile_name';
-
-export default function ProfileScreen() {
+export default function Profile() {
   const [name, setName] = useState('');
-  const [saved, setSaved] = useState(false);
-  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const [savedName, setSavedName] = useState('');
 
-  useFocusEffect(useCallback(() => {
+  useEffect(() => {
+    const loadName = async () => {
+      try {
+        const stored = await AsyncStorage.getItem('profile_name');
+        if (stored) setSavedName(stored);
+      } catch (e) {}
+    };
     loadName();
-  }, []));
+  }, []);
 
-  async function loadName() {
+  const saveName = async () => {
     try {
-      const val = await AsyncStorage.getItem(NAME_KEY);
-      if (val !== null) setName(val);
-    } catch (_) {}
-  }
-
-  async function saveName() {
-    try {
-      await AsyncStorage.setItem(NAME_KEY, name);
-      setSaved(true);
-      Animated.sequence([
-        Animated.timing(fadeAnim, { toValue: 1, duration: 200, useNativeDriver: true }),
-        Animated.delay(1200),
-        Animated.timing(fadeAnim, { toValue: 0, duration: 200, useNativeDriver: true }),
-      ]).start(() => setSaved(false));
-    } catch (_) {}
-  }
+      await AsyncStorage.setItem('profile_name', name);
+      setSavedName(name);
+      setName('');
+    } catch (e) {}
+  };
 
   return (
     <View style={styles.container}>
-      <View style={styles.avatarBox}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>
-            {name ? name[0].toUpperCase() : '?'}
-          </Text>
-        </View>
-        <Text style={styles.greeting}>
-          {name ? `Hello, ${name}!` : 'Set your name below'}
-        </Text>
-      </View>
-
-      <View style={styles.formBox}>
-        <Text style={styles.label}>Your Name</Text>
+      <Text style={styles.title}>👤 Profile</Text>
+      <View style={styles.section}>
+        {savedName ? (
+          <View style={styles.savedBox}>
+            <Text style={styles.savedLabel}>SAVED NAME</Text>
+            <Text style={styles.savedName}>{savedName}</Text>
+          </View>
+        ) : (
+          <Text style={styles.placeholder}>No profile name saved yet.</Text>
+        )}
+        <Text style={styles.label}>YOUR NAME</Text>
         <TextInput
           style={styles.input}
-          placeholder="Enter your name"
-          placeholderTextColor="#aaa"
+          placeholder="Enter your name..."
+          placeholderTextColor="#bbb"
           value={name}
           onChangeText={setName}
         />
-        <TouchableOpacity style={styles.saveBtn} onPress={saveName}>
-          <Text style={styles.saveBtnText}>Save Profile</Text>
+        <TouchableOpacity style={styles.saveButton} onPress={saveName}>
+          <Text style={styles.saveButtonText}>Save Name</Text>
         </TouchableOpacity>
       </View>
-
-      <Animated.View style={[styles.toast, { opacity: fadeAnim }]}>
-        <Text style={styles.toastText}>✓ Profile saved!</Text>
-      </Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fdf6f0' },
-  avatarBox: { alignItems: 'center', paddingVertical: 32 },
-  avatar: { width: 80, height: 80, borderRadius: 40, backgroundColor: '#3b1a08', justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
-  avatarText: { color: '#fff', fontSize: 32, fontWeight: '700' },
-  greeting: { fontSize: 18, fontWeight: '600', color: '#3b1a08' },
-  formBox: { backgroundColor: '#fff', margin: 16, borderRadius: 12, padding: 16, elevation: 2 },
-  label: { fontSize: 14, fontWeight: '600', color: '#3b1a08', marginBottom: 8 },
-  input: { borderWidth: 0.5, borderColor: '#ccc', borderRadius: 8, padding: 12, fontSize: 15, color: '#333' },
-  saveBtn: { marginTop: 12, backgroundColor: '#3b1a08', borderRadius: 8, padding: 12, alignItems: 'center' },
-  saveBtnText: { color: '#fff', fontWeight: '600', fontSize: 15 },
-  toast: { position: 'absolute', bottom: 40, alignSelf: 'center', backgroundColor: '#2e7d32', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 20 },
-  toastText: { color: '#fff', fontSize: 14 },
+  title: {
+    fontSize: 22, fontWeight: 'bold', color: '#3b1a08',
+    padding: 16, borderBottomWidth: 1, borderBottomColor: '#e0c9b0',
+  },
+  section: { padding: 16 },
+  savedBox: {
+    backgroundColor: '#f0e0d0', padding: 16,
+    borderRadius: 8, marginBottom: 20,
+  },
+  savedLabel: { fontSize: 10, color: '#a0785a', letterSpacing: 1, marginBottom: 4 },
+  savedName: { fontSize: 22, fontWeight: 'bold', color: '#3b1a08' },
+  placeholder: { fontSize: 15, color: '#a0785a', marginBottom: 20 },
+  label: { fontSize: 11, color: '#a0785a', letterSpacing: 1, marginBottom: 8 },
+  input: {
+    borderWidth: 1, borderColor: '#e0c9b0', borderRadius: 8,
+    padding: 10, fontSize: 14, color: '#3b1a08',
+    backgroundColor: '#fff', marginBottom: 10,
+  },
+  saveButton: {
+    backgroundColor: '#3b1a08', padding: 12,
+    borderRadius: 8, alignItems: 'center',
+  },
+  saveButtonText: { color: '#fff', fontSize: 14, fontWeight: '600' },
 });

@@ -4,7 +4,7 @@ import {
   StyleSheet, Animated, ScrollView
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { addToCart, MenuItem } from './index';
+import { cart, CoffeeItem } from './index';
 
 export default function DetailScreen() {
   const router = useRouter();
@@ -12,13 +12,12 @@ export default function DetailScreen() {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const [toast, setToast] = useState('');
 
-  const item: MenuItem = {
+  const item: CoffeeItem  = {
     id: Number(params.id),
     title: String(params.title),
     description: String(params.description),
     price: Number(params.price),
     ingredients: String(params.ingredients).split(','),
-    image: '',
   };
 
   function showToast(msg: string) {
@@ -31,12 +30,15 @@ export default function DetailScreen() {
   }
 
   function handleAddToCart() {
-    const result = addToCart(item);
-    showToast(result === 'added'
-      ? `✓ ${item.title} added to cart!`
-      : `${item.title} is already in cart`);
-  }
+    const exists = cart.find((c) => c.id === item.id);
 
+    if (!exists) {
+      cart.push(item);
+      showToast(`✓ ${item.title} added to cart!`);
+    } else {
+      showToast(`${item.title} is already in cart`);
+    }
+  }
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Text style={styles.name}>{item.title}</Text>
@@ -44,14 +46,14 @@ export default function DetailScreen() {
       <Text style={styles.sectionLabel}>Description</Text>
       <Text style={styles.desc}>{item.description}</Text>
       <Text style={styles.sectionLabel}>Ingredients</Text>
-      {item.ingredients.map((ing, i) => (
+      {item.ingredients.map((ing: string, i: number) => (
         <Text key={i} style={styles.ingredient}>• {ing.trim()}</Text>
       ))}
       <TouchableOpacity style={styles.addBtn} onPress={handleAddToCart}>
-        <Text style={styles.addBtnText}>+ Add to Cart</Text>
+        <Text style={styles.addBtnText}> + Add to Cart</Text>
       </TouchableOpacity>
       <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-        <Text style={styles.backBtnText}>← Back to Menu</Text>
+        <Text style={styles.backBtnText}> Back to Menu</Text>
       </TouchableOpacity>
       <Animated.View style={[styles.toast, { opacity: fadeAnim }]}>
         <Text style={styles.toastText}>{toast}</Text>
