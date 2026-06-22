@@ -181,11 +181,11 @@ export default function Index() {
               <View>
                 <Text style={styles.sectionTitle}>⭐ Favorites</Text>
                 {favorites.map((item) => renderCoffeeItem(item))}
-                <Text style={styles.sectionTitle}>☕ Coffee Menu</Text>
+                <Text style={styles.sectionTitle}>☕EJ's Coffee Menu</Text>
               </View>
             )}
             {favorites.length === 0 && (
-              <Text style={styles.sectionTitle}>☕ Coffee Menu</Text>
+              <Text style={styles.sectionTitle}>☕EJ's Coffee Menu</Text>
             )}
           </>
         }
